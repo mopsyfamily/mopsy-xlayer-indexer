@@ -1,10 +1,11 @@
-// Read-only, against the deployment in MOPSY_DEPLOYMENT: index it to the head and check the result against contract state.
+// Read-only, against X Layer mainnet (or the deployment in MOPSY_DEPLOYMENT): index it to the head, or to INDEX_UNTIL, and
+// check the result against contract state at that block. Set XLAYER_RPC_URL to a dedicated node for a long range.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createPublicClient, getAddress, http, parseAbi } from "viem";
 import { openDb } from "../src/db.ts";
 import { Indexer, viemSource } from "../src/indexer.ts";
-import { deployment, skip } from "./deployment.ts";
+import { deployment } from "./deployment.ts";
 
 const client = createPublicClient({ transport: http(process.env.XLAYER_RPC_URL ?? "https://rpc.xlayer.tech", { retryCount: 5 }) });
 const abi = parseAbi([
@@ -13,11 +14,11 @@ const abi = parseAbi([
   "function saleOf(address) view returns (((uint256 q0, uint256 t0, uint256 tGrad) curve, uint256 q, uint256 t, uint256 supply, uint256 launchId, bytes32 poolId, uint16 buyFeeBps, uint16 sellFeeBps, uint8 state))",
 ]);
 
-test("indexes the deployment and agrees with the contracts at the last indexed block", { skip, timeout: 600_000 }, async () => {
+test("indexes the deployment and agrees with the contracts at the last indexed block", { timeout: 600_000 }, async () => {
   const db = openDb(":memory:");
-  const d = deployment!;
-  const UNTIL = await client.getBlockNumber(); // fixed for the whole test, so the expected state is fixed
-  const indexer = new Indexer(db, viemSource(client, d), { startBlock: BigInt(d.startBlock), confirmations: 0n });
+  const d = deployment;
+  const UNTIL = BigInt(process.env.INDEX_UNTIL ?? (await client.getBlockNumber())); // fixed for the whole test, so the expected state is fixed
+  const indexer = new Indexer(db, viemSource(client, d), { startBlock: BigInt(d.startBlock), batchSize: process.env.XLAYER_RPC_URL ? 10_000n : 100n, confirmations: 0n });
   assert.equal(await indexer.sync(UNTIL), UNTIL);
   const at = { blockNumber: UNTIL };
 
@@ -42,7 +43,7 @@ test("indexes the deployment and agrees with the contracts at the last indexed b
   const direct = db.prepare(
     "SELECT b.tokens_out, t.token_amount, t.side FROM initial_buys b JOIN launches l ON l.id = b.launch_id JOIN trades t ON t.tx = b.tx AND t.token = l.token WHERE l.mode = 'direct'",
   ).all() as { tokens_out: string; token_amount: string; side: string }[];
-  assert.ok(direct.length > 0);
+  if (launches.some((l) => l.mode === "direct")) assert.ok(direct.length > 0);
   for (const d of direct) assert.deepEqual([d.side, d.token_amount], ["buy", d.tokens_out]);
 
   for (const t of db.prepare("SELECT token, account FROM trades").all() as { token: string; account: string }[]) {

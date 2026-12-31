@@ -9,7 +9,7 @@ import { createPublicClient, createTestClient, encodeFunctionData, http, parseAb
 import { handle } from "../src/api.ts";
 import { openDb } from "../src/db.ts";
 import { Indexer, viemSource } from "../src/indexer.ts";
-import { deployment, skip as noDeployment } from "./deployment.ts";
+import { deployment, skipFork as noDeployment } from "./deployment.ts";
 
 const url = process.env.ANVIL_RPC_URL;
 const creator = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"; // Anvil's first default account (public test key)
@@ -33,7 +33,7 @@ test("locks, releases and a real reorg on a fork", { skip: noDeployment || (!url
 
   const start = (await client.getBlockNumber()) + 1n;
   const db = openDb(":memory:");
-  const indexer = new Indexer(db, viemSource(createPublicClient({ transport: http(url, { timeout: 120_000 }) }), deployment!), { startBlock: start, confirmations: 0n });
+  const indexer = new Indexer(db, viemSource(createPublicClient({ transport: http(url, { timeout: 120_000 }) }), deployment), { startBlock: start, confirmations: 0n });
 
   // The whole creator buy locked for 30 days.
   const params = {
@@ -41,7 +41,7 @@ test("locks, releases and a real reorg on a fork", { skip: noDeployment || (!url
     buyFeeBps: 100, sellFeeBps: 100, rewardBps: 0, feeRecipient: creator, shareRecipient: zeroAddress,
     shareBps: 0, shareKind: 0, shareSocialId: 0n, lockBps: 10_000, lockDuration: 30 * 86_400, minTokensOut: 0n,
   } as const;
-  await send(deployment!.factory, encodeFunctionData({ abi, functionName: "launch", args: [params] }), parseEther("0.05"));
+  await send(deployment.factory, encodeFunctionData({ abi, functionName: "launch", args: [params] }), parseEther("0.05"));
   await indexer.sync();
 
   const get = (u: string) => handle(db, "GET", u).body as Record<string, unknown>[];
@@ -58,7 +58,7 @@ test("locks, releases and a real reorg on a fork", { skip: noDeployment || (!url
   await client.increaseTime({ seconds: 30 * 86_400 });
   await client.mine({ blocks: 1 });
   const snapshot = await client.snapshot();
-  await send(deployment!.vestingVault, encodeFunctionData({ abi, functionName: "release", args: [BigInt(lock.schedule_id as number)] }));
+  await send(deployment.vestingVault, encodeFunctionData({ abi, functionName: "release", args: [BigInt(lock.schedule_id as number)] }));
   await client.mine({ blocks: 3 });
   await indexer.sync();
   assert.equal(get(`/releases?beneficiary=${creator}`).length, 1);

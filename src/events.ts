@@ -4,10 +4,16 @@ import { parseAbi, type Address } from "viem";
 export const CHAIN_ID = 196;
 export const POOL_MANAGER: Address = "0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32";
 
-/** The contracts of one factory (V2 or V3). MOPSY is not deployed on X Layer mainnet yet, so there is no default. */
+/** The contracts of one factory (V2 or V3). */
 export type Contracts = { factory: Address; bondingCurve: Address; vestingVault: Address };
 
-/** The events indexed, exactly as the source-verified contracts declare them. */
+/** MOPSY V2 and the TokenLocker on X Layer mainnet, with their deployment blocks (mopsy-xlayer, deployments/196*.json). */
+export const MAINNET = {
+  factory: { address: "0xCb578a03efE1375479D75373a4fd9637dBaBb50B", startBlock: 79938944n },
+  tokenLocker: { address: "0x0553779B1A993e20b81d8B1a3360d84D305Ce41F", startBlock: 79939088n },
+} as const satisfies Record<string, { address: Address; startBlock: bigint }>;
+
+/** The events indexed, exactly as the deployed contracts declare them. */
 export const coreEvents = parseAbi([
   "event Launched(uint256 indexed id, address indexed token, address indexed creator, address quote, bytes32 poolId, uint256 positionId, uint256 totalSupply, uint256 liquidityTokens, int24 startTick, bool pureFair)",
   "event InitialBuy(uint256 indexed launchId, address indexed creator, uint256 quoteIn, uint256 tokensOut, uint256 locked, uint256 scheduleId, uint64 lockUntil)",

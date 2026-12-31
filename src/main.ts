@@ -1,15 +1,15 @@
 // mopsy-indexer: sync MOPSY V2 events from X Layer into SQLite and serve them over HTTP.
 //   node src/main.ts            sync, then keep following the chain and serve the API
 //   node src/main.ts sync       sync once to the safe head and exit
-// Environment: FACTORY and FACTORY_BLOCK (required): the MOPSY V2 factory and its deployment block. XLAYER_RPC_URL (default:
-// the public RPC), MOPSY_DB (default ./mopsy.db), PORT (default 8787), HOST (default 127.0.0.1), CONFIRMATIONS (default
+// Environment, all optional: FACTORY and FACTORY_BLOCK: another MOPSY V2 factory and its deployment block, such as a fork's
+// (default: X Layer mainnet's factory and TokenLocker). XLAYER_RPC_URL (default: the public RPC), MOPSY_DB (default ./mopsy.db), PORT (default 8787), HOST (default 127.0.0.1), CONFIRMATIONS (default
 // 2), POLL_MS (default 4000). TOKEN_LOCKER and TOKEN_LOCKER_BLOCK: the standalone TokenLocker and its deployment block.
 // LOG_RANGE: blocks per batch (default 10000 with XLAYER_RPC_URL, 100 on the public RPC, the most it answers).
 // V3_FACTORY and V3_BLOCK: the MOPSY V3 factory and its deployment block.
 import { createPublicClient, getAddress, isAddress, type Address } from "viem";
 import { serve } from "./api.ts";
 import { openDb } from "./db.ts";
-import { factoryGetters } from "./events.ts";
+import { MAINNET, factoryGetters } from "./events.ts";
 import { Indexer, viemSource } from "./indexer.ts";
 import { rpcHttp } from "./transport.ts";
 
@@ -31,9 +31,10 @@ const contracts = async (factory: Address) => {
   const read = (functionName: "bonding" | "vault") => client.readContract({ address: factory, abi: factoryGetters, functionName });
   return { factory, bondingCurve: await read("bonding"), vestingVault: await read("vault") };
 };
-const v2 = at("FACTORY", "FACTORY_BLOCK");
-if (!v2) throw new Error("set FACTORY and FACTORY_BLOCK: the MOPSY factory on X Layer and its deployment block");
-const tokenLocker = at("TOKEN_LOCKER", "TOKEN_LOCKER_BLOCK");
+const custom = at("FACTORY", "FACTORY_BLOCK");
+const v2 = custom ?? MAINNET.factory;
+// Another factory may live on a chain without mainnet's locker, so it only gets the one it names.
+const tokenLocker = at("TOKEN_LOCKER", "TOKEN_LOCKER_BLOCK") ?? (custom ? undefined : MAINNET.tokenLocker);
 const v3At = at("V3_FACTORY", "V3_BLOCK");
 const v3 = v3At && { ...(await contracts(v3At.address)), startBlock: v3At.startBlock };
 if (!v3) log("V3_FACTORY unset: indexing V2 only");

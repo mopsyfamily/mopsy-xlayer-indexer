@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://mopsy.family"><img src="assets/banner.png" width="100%" alt="MOPSY Indexer: MOPSY V2 events on X Layer, in SQLite"></a>
+  <a href="https://mopsy.family"><img src="assets/banner.png" width="100%" alt="MOPSY Indexer: every launch, trade and lock on X Layer, in one SQLite file"></a>
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/mopsyfamily/mopsy-xlayer-indexer/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/mopsyfamily/mopsy-xlayer-indexer/ci.yml?branch=main&style=flat-square&label=CI&labelColor=111113&color=3b3f46"></a>
-  <img alt="X Layer chain 196" src="https://img.shields.io/badge/X%20Layer-chain%20196-3b3f46?style=flat-square&labelColor=111113">
+  <a href="https://www.oklink.com/xlayer/address/0xCb578a03efE1375479D75373a4fd9637dBaBb50B"><img alt="X Layer: mainnet 196" src="https://img.shields.io/badge/X%20Layer-mainnet%20196-3b3f46?style=flat-square&labelColor=111113"></a>
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-node%3Asqlite-3b3f46?style=flat-square&labelColor=111113">
 </p>
 
@@ -24,8 +24,10 @@ A small indexer for the MOPSY V2 contracts on X Layer. It reads launches, trades
 releases from the chain into one SQLite file, and serves them over a read-only JSON API.
 
 It is one process with one dependency, [viem](https://viem.sh). SQLite and the HTTP server are built into Node.
-**MOPSY is not deployed on X Layer mainnet yet**, so there is no default factory: set `FACTORY` and `FACTORY_BLOCK` to index a
-local fork, or mainnet once it is live.
+It indexes MOPSY V2 on X Layer mainnet out of the box: the factory
+[`0xCb578a03efE1375479D75373a4fd9637dBaBb50B`](https://www.oklink.com/xlayer/address/0xCb578a03efE1375479D75373a4fd9637dBaBb50B) from block
+79938944, and the TokenLocker [`0x0553779B1A993e20b81d8B1a3360d84D305Ce41F`](https://www.oklink.com/xlayer/address/0x0553779B1A993e20b81d8B1a3360d84D305Ce41F)
+from block 79939088. Set `FACTORY` and `FACTORY_BLOCK` to index a local fork instead.
 
 It needs no database server, no queue and no API key; the public X Layer RPC is enough.
 
@@ -34,7 +36,6 @@ It needs no database server, no queue and no API key; the public X Layer RPC is 
 ```sh
 git clone https://github.com/mopsyfamily/mopsy-xlayer-indexer && cd mopsy-xlayer-indexer
 npm ci
-export FACTORY=0x... FACTORY_BLOCK=...
 npm start               # sync, then follow the chain and serve http://127.0.0.1:8787
 npm run sync            # or: sync once to the safe head and exit
 ```
@@ -45,14 +46,14 @@ blocks (about nine batches per day of history).
 
 | Variable | Default | |
 |---|---|---|
-| `FACTORY`, `FACTORY_BLOCK` | none, required | The MOPSY V2 factory and its deployment block. The curve and vault are read from it |
+| `FACTORY`, `FACTORY_BLOCK` | mainnet's | Another MOPSY V2 factory and its deployment block. The curve and vault are read from it |
 | `XLAYER_RPC_URL` | `https://rpc.xlayer.tech` | The process exits if the RPC isn't chain 196 |
 | `LOG_RANGE` | 10000 with `XLAYER_RPC_URL`, else 100 | Blocks per batch. The public RPC answers at most 100, so use a dedicated one for a long first sync |
 | `MOPSY_DB` | `mopsy.db` | SQLite file |
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | Set `HOST=0.0.0.0` to listen beyond this machine |
 | `CONFIRMATIONS` | `2` | Blocks behind the head to index up to |
 | `POLL_MS` | `4000` | How often to look for new blocks |
-| `TOKEN_LOCKER`, `TOKEN_LOCKER_BLOCK` | unset | The standalone TokenLocker and its deployment block. |
+| `TOKEN_LOCKER`, `TOKEN_LOCKER_BLOCK` | mainnet's; unset when `FACTORY` is set | The standalone TokenLocker and its deployment block |
 | `V3_FACTORY`, `V3_BLOCK` | unset | The MOPSY V3 factory and its deployment block. Leave unset to index V2 only |
 
 ## What it indexes
@@ -101,8 +102,8 @@ curl "http://127.0.0.1:8787/locks?beneficiary=0x..."
 
 ### Token locks
 
-The standalone TokenLocker lets anyone lock or vest any ERC-20, before or after a launch. Indexing it is opt-in: the `token-locks` routes stay empty until `TOKEN_LOCKER` and
-`TOKEN_LOCKER_BLOCK` are set. Set them on an empty database, or one not yet indexed past the deployment block; otherwise the indexer
+The standalone TokenLocker lets anyone lock or vest any ERC-20, before or after a launch. Mainnet's is indexed by default. With a factory of your own, the `token-locks` routes stay empty until
+`TOKEN_LOCKER` and `TOKEN_LOCKER_BLOCK` are set. Set them on an empty database, or one not yet indexed past the deployment block; otherwise the indexer
 refuses to start, since earlier locks would be missing. Each lock is its own contract (an EIP-1167 clone), found
 from the locker's `LockCreated`; claims and forwards are read from those lock contracts only.
 
@@ -116,7 +117,7 @@ and id. The same start rule as the token locker applies. A database from before 
 every existing row as version 2.
 
 The indexer serves what happened on chain. Whether a lock can be released now, current curve reserves and live
-quotes are contract reads: use [mopsy-sdk](https://github.com/mopsyfamily/mopsy-xlayer-sdk) for those.
+quotes are contract reads: use [mopsy-xlayer-sdk](https://github.com/mopsyfamily/mopsy-xlayer-sdk) for those.
 
 ## Checkpoints and reorgs
 
@@ -132,7 +133,7 @@ deeper than every stored hash restarts from the deployment block.
 
 ```sh
 npm test            # offline: a scripted chain drives batching, swap matching, reorgs and every route
-npm run test:live   # read-only: indexes the deployment in MOPSY_DEPLOYMENT and checks the contracts agree
+npm run test:live   # read-only: indexes X Layer mainnet and checks the contracts agree
 npm run test:fork   # on a local Anvil fork: a launch with a lock, its release, and a real reorg (needs ANVIL_RPC_URL and MOPSY_DEPLOYMENT)
 ```
 
@@ -140,19 +141,19 @@ The live test compares the index with the contracts at the last indexed block. T
 factory. Each curve's reserves must equal what its indexed trades add up to. Each Direct creator buy must equal its
 pool swap. The fork test launches a token with its creator buy locked for 30 days and indexes it. It then moves time
 forward, releases the lock and indexes the release. Last, it reverts the fork to before the release and mines a
-longer chain, and checks that the release is gone and the launch is kept. Without `MOPSY_DEPLOYMENT` (a JSON
-file with `factory`, `bondingCurve`, `vestingVault` and `startBlock`) the live and fork tests are skipped. CI runs the
-offline tests until MOPSY is deployed on X Layer.
+longer chain, and checks that the release is gone and the launch is kept. The fork test needs
+`MOPSY_DEPLOYMENT`, a JSON file with `factory`, `bondingCurve`, `vestingVault` and `startBlock`; the live test reads it too
+when it is set. `INDEX_UNTIL` stops the live test at a block, which keeps it short on the public RPC. CI runs the offline tests.
 
 ## MOPSY repositories
 
 | Repository | |
 |---|---|
 | [mopsy-xlayer](https://github.com/mopsyfamily/mopsy-xlayer) | Contracts, the mopsy.family app, keeper |
-| [mopsy-sdk](https://github.com/mopsyfamily/mopsy-xlayer-sdk) | TypeScript SDK |
-| **mopsy-indexer** | This event indexer |
-| [mopsy-integrations](https://github.com/mopsyfamily/mopsy-xlayer-integrations) | ABIs, addresses, events and guides for integrators |
-| [mopsy-docs](https://github.com/mopsyfamily/mopsy-xlayer-docs) | Documentation for creators, traders and developers |
+| [mopsy-xlayer-sdk](https://github.com/mopsyfamily/mopsy-xlayer-sdk) | TypeScript SDK |
+| **mopsy-xlayer-indexer** | This event indexer |
+| [mopsy-xlayer-integrations](https://github.com/mopsyfamily/mopsy-xlayer-integrations) | ABIs, addresses, events and guides for integrators |
+| [mopsy-xlayer-docs](https://github.com/mopsyfamily/mopsy-xlayer-docs) | Documentation for creators, traders and developers |
 
 ## License
 
